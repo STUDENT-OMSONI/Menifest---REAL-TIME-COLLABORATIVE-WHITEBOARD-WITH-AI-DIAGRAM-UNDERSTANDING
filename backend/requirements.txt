@@ -1,0 +1,13 @@
+fastapi>=0.110
+uvicorn[standard]>=0.29
+pycrdt>=0.12
+pycrdt-websocket>=0.16
+pycrdt-store>=0.1
+sqlalchemy>=2.0
+psycopg[binary]>=3.2
+alembic>=1.13
+anthropic>=0.40
+numpy>=1.26
+pillow>=10
+pytest>=8
+httpx>=0.27

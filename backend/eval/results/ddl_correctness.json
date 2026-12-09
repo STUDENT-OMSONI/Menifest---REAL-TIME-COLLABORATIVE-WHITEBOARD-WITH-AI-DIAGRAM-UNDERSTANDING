@@ -1,0 +1,223 @@
+{
+  "rules": {
+    "er_diagrams": 12,
+    "sql_executes": "36/36",
+    "sql_executes_rate": 1.0,
+    "structure_matches": "12/12",
+    "structure_rate": 1.0,
+    "flowcharts": 5,
+    "pseudocode_matches": "5/5",
+    "mermaid_valid": "5/5",
+    "er_rows": [
+      {
+        "case": "university: 1:N and N:M with a relationship attribute",
+        "kind": "er",
+        "dialects_run": {
+          "postgresql": true,
+          "mysql": true,
+          "sqlite": true
+        },
+        "structure": true,
+        "problems": [],
+        "engine": "rules",
+        "notes": []
+      },
+      {
+        "case": "library: two N:M, one 1:N",
+        "kind": "er",
+        "dialects_run": {
+          "postgresql": true,
+          "mysql": true,
+          "sqlite": true
+        },
+        "structure": true,
+        "problems": [],
+        "engine": "rules",
+        "notes": []
+      },
+      {
+        "case": "one-to-one",
+        "kind": "er",
+        "dialects_run": {
+          "postgresql": true,
+          "mysql": true,
+          "sqlite": true
+        },
+        "structure": true,
+        "problems": [],
+        "engine": "rules",
+        "notes": []
+      },
+      {
+        "case": "e-commerce: three relationships",
+        "kind": "er",
+        "dialects_run": {
+          "postgresql": true,
+          "mysql": true,
+          "sqlite": true
+        },
+        "structure": true,
+        "problems": [],
+        "engine": "rules",
+        "notes": []
+      },
+      {
+        "case": "recursive 1:N (manager)",
+        "kind": "er",
+        "dialects_run": {
+          "postgresql": true,
+          "mysql": true,
+          "sqlite": true
+        },
+        "structure": true,
+        "problems": [],
+        "engine": "rules",
+        "notes": []
+      },
+      {
+        "case": "recursive N:M (follows)",
+        "kind": "er",
+        "dialects_run": {
+          "postgresql": true,
+          "mysql": true,
+          "sqlite": true
+        },
+        "structure": true,
+        "problems": [],
+        "engine": "rules",
+        "notes": []
+      },
+      {
+        "case": "ternary relationship",
+        "kind": "er",
+        "dialects_run": {
+          "postgresql": true,
+          "mysql": true,
+          "sqlite": true
+        },
+        "structure": true,
+        "problems": [],
+        "engine": "rules",
+        "notes": [
+          "'prescribes' joins 3 entities; created one junction table for it."
+        ]
+      },
+      {
+        "case": "attributes drawn as ellipses",
+        "kind": "er",
+        "dialects_run": {
+          "postgresql": true,
+          "mysql": true,
+          "sqlite": true
+        },
+        "structure": true,
+        "problems": [],
+        "engine": "rules",
+        "notes": []
+      },
+      {
+        "case": "chain of 1:N",
+        "kind": "er",
+        "dialects_run": {
+          "postgresql": true,
+          "mysql": true,
+          "sqlite": true
+        },
+        "structure": true,
+        "problems": [],
+        "engine": "rules",
+        "notes": []
+      },
+      {
+        "case": "no cardinality drawn (must warn)",
+        "kind": "er",
+        "dialects_run": {
+          "postgresql": true,
+          "mysql": true,
+          "sqlite": true
+        },
+        "structure": true,
+        "problems": [],
+        "engine": "rules",
+        "notes": [
+          "Relationship 'plays_for' between 'team' and 'player' has no cardinality labels. Assumed one team to many player. Label the connectors 1 / N to change this."
+        ]
+      },
+      {
+        "case": "no key marked (surrogate added)",
+        "kind": "flowchart",
+        "dialects_run": {
+          "postgresql": true,
+          "mysql": true,
+          "sqlite": true
+        },
+        "structure": true,
+        "problems": [],
+        "engine": "rules",
+        "notes": [
+          "'tag' had no key marked; added surrogate key tag_id. Mark one with (PK) to choose your own."
+        ]
+      },
+      {
+        "case": "connectors with no binding (geometry only)",
+        "kind": "er",
+        "dialects_run": {
+          "postgresql": true,
+          "mysql": true,
+          "sqlite": true
+        },
+        "structure": true,
+        "problems": [],
+        "engine": "rules",
+        "notes": []
+      }
+    ],
+    "flow_rows": [
+      {
+        "case": "linear",
+        "kind": "flowchart",
+        "pseudocode_ok": true,
+        "mermaid_valid": true,
+        "engine": "rules",
+        "problem": "",
+        "output": "START\nRead a and b\nsum = a + b\nPrint sum\nEND\n"
+      },
+      {
+        "case": "if / else with a join",
+        "kind": "flowchart",
+        "pseudocode_ok": true,
+        "mermaid_valid": true,
+        "engine": "rules",
+        "problem": "",
+        "output": "START\nRead x\nIF x > 0 THEN\n  Print positive\nELSE\n  Print not positive\nEND IF\nEND\n"
+      },
+      {
+        "case": "while loop",
+        "kind": "flowchart",
+        "pseudocode_ok": true,
+        "mermaid_valid": true,
+        "engine": "rules",
+        "problem": "",
+        "output": "START\nRead n\nWHILE (n > 0) DO\n  Print n\n  n = n - 1\nEND WHILE\nEND\n"
+      },
+      {
+        "case": "nested decisions",
+        "kind": "flowchart",
+        "pseudocode_ok": true,
+        "mermaid_valid": true,
+        "engine": "rules",
+        "problem": "",
+        "output": "START\nRead mark\nIF mark >= 40 THEN\n  IF mark >= 75 THEN\n    Print distinction\n  ELSE\n    Print pass\n  END IF\nELSE\n  Print fail\nEND IF\nEND\n"
+      },
+      {
+        "case": "retry until valid",
+        "kind": "flowchart",
+        "pseudocode_ok": true,
+        "mermaid_valid": true,
+        "engine": "rules",
+        "problem": "",
+        "output": "START\nRead age\nWHILE NOT (age valid) DO\n  GOTO \"Read age\"\nEND WHILE\nPrint age\nEND\n"
+      }
+    ]
+  }
+}

@@ -1,0 +1,4 @@
+# Only needed to retrain the shape classifier (python -m ml.train). Serving uses numpy alone.
+-r requirements.txt
+torch>=2.2
+matplotlib>=3.8   # e2e/make_glyphs.py only

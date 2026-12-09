@@ -1,0 +1,68 @@
+{
+  "classes": [
+    "rect",
+    "diamond",
+    "ellipse",
+    "terminator",
+    "line",
+    "ink"
+  ],
+  "input": 32,
+  "params": 89510,
+  "val_accuracy": 0.9913333333333333,
+  "test_accuracy": 0.9958333333333333,
+  "test_confusion": [
+    [
+      1000,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      1000,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      1000,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      1000,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      1000,
+      0
+    ],
+    [
+      0,
+      2,
+      0,
+      0,
+      23,
+      975
+    ]
+  ],
+  "trained_on": "synthetic strokes",
+  "seed": 7,
+  "epochs": 26,
+  "per_class": 4000
+}

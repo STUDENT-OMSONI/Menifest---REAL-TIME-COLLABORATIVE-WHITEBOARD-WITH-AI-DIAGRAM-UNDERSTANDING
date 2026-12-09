@@ -1,0 +1,114 @@
+{
+  "cnn": {
+    "test_drawings": 6000,
+    "accuracy": 0.9966666666666667,
+    "per_class": {
+      "rect": {
+        "recall": 1.0,
+        "precision": 0.999000999000999
+      },
+      "diamond": {
+        "recall": 1.0,
+        "precision": 1.0
+      },
+      "ellipse": {
+        "recall": 1.0,
+        "precision": 0.998003992015968
+      },
+      "terminator": {
+        "recall": 1.0,
+        "precision": 1.0
+      },
+      "line": {
+        "recall": 1.0,
+        "precision": 0.983284169124877
+      },
+      "ink": {
+        "recall": 0.98,
+        "precision": 1.0
+      }
+    },
+    "confusion": [
+      [
+        1000,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        1000,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1000,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        1000,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        1000,
+        0
+      ],
+      [
+        1,
+        0,
+        2,
+        0,
+        17,
+        980
+      ]
+    ],
+    "thresholds": {
+      "0.5": {
+        "coverage": 0.9991666666666666,
+        "accuracy_when_snapped": 0.9971643035863219
+      },
+      "0.7": {
+        "coverage": 0.9958333333333333,
+        "accuracy_when_snapped": 0.9976569037656904
+      },
+      "0.85": {
+        "coverage": 0.9873333333333333,
+        "accuracy_when_snapped": 0.9984807562457799
+      },
+      "0.95": {
+        "coverage": 0.8891666666666667,
+        "accuracy_when_snapped": 0.998875351452671
+      }
+    },
+    "params": 89510,
+    "trained_on": "synthetic strokes"
+  },
+  "stress": {
+    "pen tremor, 2x the training amount": 0.995,
+    "pen tremor, 4x the training amount": 0.9983333333333333,
+    "rotated up to 25 degrees": 0.9783333333333334,
+    "sheared": 0.995,
+    "sparse points (corners cut)": 0.995
+  },
+  "baseline_geometric": {
+    "drawings": 4356,
+    "accuracy": 0.6554178145087236,
+    "cnn_on_same_drawings": 0.9956382001836547
+  }
+}

@@ -1,0 +1,8 @@
+node_modules/
+frontend/dist/
+frontend/public/ocr/
+frontend/e2e/shots/
+__pycache__/
+.pytest_cache/
+data/
+.env

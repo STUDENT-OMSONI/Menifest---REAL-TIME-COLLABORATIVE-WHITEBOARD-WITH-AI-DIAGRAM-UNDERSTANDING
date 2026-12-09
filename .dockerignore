@@ -1,0 +1,13 @@
+.git/
+.env
+.env.*
+!.env.example
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/e2e/shots/
+data/
+__pycache__/
+**/__pycache__/
+.pytest_cache/
+**/.pytest_cache/

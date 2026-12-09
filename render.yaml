@@ -1,0 +1,23 @@
+# One-click hosting on Render (https://render.com): New > Blueprint > pick this repository.
+# The Dockerfile builds the front end, applies Alembic migrations, and serves the API + UI on one URL.
+services:
+  - type: web
+    name: manifest
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: MANIFEST_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false                    # required in production; paste your Neon PostgreSQL URL in Render dashboard
+      - key: MANIFEST_DATA
+        value: /tmp/manifest-data      # stores live CRDT board rooms; user accounts/saves live in Neon PostgreSQL
+      - key: ANTHROPIC_API_KEY
+        sync: false                    # optional; paste it in the dashboard
+      - key: GOOGLE_CLIENT_ID
+        sync: false                    # optional; for Continue with Google
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false                    # optional; for Continue with Google
+      - key: GOOGLE_REDIRECT_URI
+        sync: false                    # optional; e.g. https://your-app.onrender.com/api/auth/google/callback
