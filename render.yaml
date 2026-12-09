@@ -13,6 +13,8 @@ services:
         sync: false                    # required in production; paste your Neon PostgreSQL URL in Render dashboard
       - key: MANIFEST_DATA
         value: /tmp/manifest-data      # stores live CRDT board rooms; user accounts/saves live in Neon PostgreSQL
+      - key: GEMINI_API_KEY
+        sync: false                    # optional; paste it in the dashboard
       - key: ANTHROPIC_API_KEY
         sync: false                    # optional; paste it in the dashboard
       - key: GOOGLE_CLIENT_ID
