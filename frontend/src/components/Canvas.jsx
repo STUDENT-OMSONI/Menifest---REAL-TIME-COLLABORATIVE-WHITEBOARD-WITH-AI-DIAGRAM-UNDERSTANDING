@@ -185,6 +185,8 @@ const Canvas = forwardRef(function Canvas({ board, tool, setTool, understood, cl
   const [space, setSpace] = useState(false)
   const [fontTick, setFontTick] = useState(0)
   const draftRef = useRef(null)
+  const pointersRef = useRef(new Map())
+  const pinchRef = useRef(null)
   const lastCursor = useRef(0)
   const lastDrag = useRef(0)
   const fitted = useRef(false)
@@ -465,12 +467,60 @@ const Canvas = forwardRef(function Canvas({ board, tool, setTool, understood, cl
   useEffect(() => { if (tool === 'pen') warmUp() }, [tool])
   useEffect(() => { if (tool !== 'pen' && penBuf.current.strokes.length) flushRef.current?.() }, [tool])
 
-  // -------------------------------------------------- pointer plumbing (window-level so drags survive leaving the canvas)
+  // -------------------------------------------------- pointer & pinch plumbing (window-level so drags & pinches survive leaving the canvas)
   useEffect(() => {
+    const el = wrap.current
+    const onWrapDown = (e) => {
+      if (e.pointerType === 'mouse' && e.button > 1) return
+      if (e.target.closest?.('.zoom, .suggest, .inline-edit')) return
+      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      if (pointersRef.current.size === 2) {
+        setDraft(null)
+        Object.values(nodes.current).forEach((n) => {
+          if (n?.isDragging?.()) n.stopDrag()
+        })
+        const [p1, p2] = [...pointersRef.current.values()]
+        const r = el.getBoundingClientRect()
+        pinchRef.current = {
+          active: true,
+          waitLiftAll: true,
+          dist: Math.max(1, Math.hypot(p2.x - p1.x, p2.y - p1.y)),
+          cx: (p1.x + p2.x) / 2 - r.left,
+          cy: (p1.y + p2.y) / 2 - r.top,
+        }
+      }
+    }
     const onMove = (e) => {
-      const { tool: t, space: sp } = st.current
+      if (pointersRef.current.has(e.pointerId)) {
+        pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      }
+      if (pinchRef.current?.active && pointersRef.current.size >= 2) {
+        const [p1, p2] = [...pointersRef.current.values()]
+        const r = el.getBoundingClientRect()
+        const newDist = Math.max(1, Math.hypot(p2.x - p1.x, p2.y - p1.y))
+        const ncx = (p1.x + p2.x) / 2 - r.left
+        const ncy = (p1.y + p2.y) / 2 - r.top
+        const { dist: prevDist, cx: pcx, cy: pcy } = pinchRef.current
+        const factor = newDist / prevDist
+        pinchRef.current.dist = newDist
+        pinchRef.current.cx = ncx
+        pinchRef.current.cy = ncy
+        setView((v) => {
+          const scale = Math.min(3, Math.max(0.2, v.scale * factor))
+          const k = scale / v.scale
+          return {
+            scale,
+            x: ncx - (pcx - v.x) * k,
+            y: ncy - (pcy - v.y) * k,
+          }
+        })
+        return
+      }
+      if (pinchRef.current?.waitLiftAll) return
+      const { tool: t } = st.current
       const d = draftRef.current
-      const over = wrap.current.contains(e.target)
+      if (d && d.pointerId !== undefined && d.pointerId !== e.pointerId) return
+      const over = el.contains(e.target)
       const p = toWorld(e.clientX, e.clientY)
       const now = performance.now()
       if (over && now - lastCursor.current > 32) { lastCursor.current = now; st.current.api.setCursor({ x: Math.round(p.x), y: Math.round(p.y) }) }
@@ -491,10 +541,18 @@ const Canvas = forwardRef(function Canvas({ board, tool, setTool, understood, cl
       } else if (st.current.hover) setHover(null)
     }
     const onUp = (e) => {
+      pointersRef.current.delete(e.pointerId)
+      if (pinchRef.current) {
+        if (pointersRef.current.size < 2) pinchRef.current.active = false
+        if (pointersRef.current.size === 0) pinchRef.current = null
+        return
+      }
       const d = draftRef.current
       if (!d) return
+      if (d.pointerId !== undefined && d.pointerId !== e.pointerId) return
       const p = toWorld(e.clientX, e.clientY)
       setDraft(null)
+      if (e.type === 'pointercancel') return
       if (d.kind === 'pan') return
       if (d.kind === 'pen') { if (d.pts.length >= 1) queuePen(d.pts); return }
       if (d.kind === 'shape') {
@@ -512,27 +570,36 @@ const Canvas = forwardRef(function Canvas({ board, tool, setTool, understood, cl
         if (made) { setSelected(made.id); setTool('select') }
       }
     }
+    el.addEventListener('pointerdown', onWrapDown, { capture: true })
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
-    return () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp) }
+    window.addEventListener('pointercancel', onUp)
+    return () => {
+      el.removeEventListener('pointerdown', onWrapDown, { capture: true })
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+    }
   }, [toWorld, queuePen, makeNode, makeLine, api, setTool])
 
   const onStageDown = (e) => {
     if (e.evt.button > 1) return
+    if (pointersRef.current.size > 1 || pinchRef.current?.waitLiftAll) return
     const { tool: t, space: sp } = st.current
     const stage = stageRef.current
     setSuggestion(null)
     if (editing) return
+    const pointerId = e.evt.pointerId
     const p = toWorld(e.evt.clientX, e.evt.clientY)
     if (e.evt.button === 1 || t === 'hand' || sp) {
-      setDraft({ kind: 'pan', sx: e.evt.clientX, sy: e.evt.clientY, vx: st.current.view.x, vy: st.current.view.y })
+      setDraft({ kind: 'pan', pointerId, sx: e.evt.clientX, sy: e.evt.clientY, vx: st.current.view.x, vy: st.current.view.y })
       return
     }
     if (e.target !== stage && t !== 'pen' && !NODE_TOOLS.includes(t) && t !== 'arrow' && t !== 'line' && t !== 'text') return
     if (st.current.readOnly || t === 'select') { setSelected(null); clearUnderstood(); return }
-    if (NODE_TOOLS.includes(t)) setDraft({ kind: 'shape', tool: t, x0: p.x, y0: p.y, x1: p.x, y1: p.y })
-    else if (t === 'arrow' || t === 'line') setDraft({ kind: 'arrow', head: t === 'arrow', x0: p.x, y0: p.y, x1: p.x, y1: p.y })
-    else if (t === 'pen') { clearTimeout(penBuf.current.timer); setDraft({ kind: 'pen', pts: [p] }) }
+    if (NODE_TOOLS.includes(t)) setDraft({ kind: 'shape', pointerId, tool: t, x0: p.x, y0: p.y, x1: p.x, y1: p.y })
+    else if (t === 'arrow' || t === 'line') setDraft({ kind: 'arrow', pointerId, head: t === 'arrow', x0: p.x, y0: p.y, x1: p.x, y1: p.y })
+    else if (t === 'pen') { clearTimeout(penBuf.current.timer); setDraft({ kind: 'pen', pointerId, pts: [p] }) }
     else if (t === 'text') {
       const made = api.add({ type: 'text', x: p.x, y: p.y - 10, w: 40, h: 28, text: '' })
       setSelected(made.id); setEditing(made.id); setTool('select')
@@ -610,8 +677,13 @@ const Canvas = forwardRef(function Canvas({ board, tool, setTool, understood, cl
       r = { x: (a.x1 + a.x2) / 2 - 40, y: (a.y1 + a.y2) / 2 - 15, w: 80, h: 30 }
     }
     if (s.type === 'text') r = { x: s.x, y: s.y, w: Math.max(s.w, 120), h: Math.max(s.h, 30) }
-    return { s, left: view.x + r.x * view.scale, top: view.y + r.y * view.scale, width: r.w * view.scale, height: r.h * view.scale }
-  }, [editing, byId, view])
+    const coarse = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches)
+    const width = coarse ? Math.max(150, r.w * view.scale) : r.w * view.scale
+    const height = coarse ? Math.max(44, r.h * view.scale) : r.h * view.scale
+    const rawLeft = view.x + r.x * view.scale
+    const left = coarse ? Math.max(8, Math.min(rawLeft, size.w - width - 8)) : rawLeft
+    return { s, left, top: view.y + r.y * view.scale, width, height, coarse }
+  }, [editing, byId, view, size.w])
 
   // -------------------------------------------------- render
   const cell = 24 * view.scale
@@ -649,6 +721,10 @@ const Canvas = forwardRef(function Canvas({ board, tool, setTool, understood, cl
   const dragProps = (s) => ({
     draggable: !readOnly && tool === 'select',
     onDragMove: (e) => {
+      if (pointersRef.current.size > 1 || pinchRef.current?.waitLiftAll) {
+        e.target.stopDrag()
+        return
+      }
       const now = performance.now()
       if (now - lastDrag.current > 40) { lastDrag.current = now; api.update(s.id, { x: e.target.x(), y: e.target.y() }) }
     },
@@ -657,6 +733,7 @@ const Canvas = forwardRef(function Canvas({ board, tool, setTool, understood, cl
 
   const pick = (s) => (e) => {
     if (e.evt.button > 0) return
+    if (pointersRef.current.size > 1 || pinchRef.current?.waitLiftAll) return
     if (tool === 'eraser') {
       if (readOnly) return
       api.remove([s.id]); api.flush(); e.cancelBubble = true; return
@@ -702,7 +779,7 @@ const Canvas = forwardRef(function Canvas({ board, tool, setTool, understood, cl
           ))}
           {textShapes.map((s) => (
             <Text key={`${s.id}-${fontTick}`} x={s.x} y={s.y} text={s.text} fontFamily={FONT} fontSize={16} fontStyle="500" fill={selected === s.id ? COBALT : INK}
-              lineHeight={1.25} padding={4} listening={interactive} {...dragProps(s)} onPointerDown={pick(s)} onDblClick={() => !readOnly && setEditing(s.id)}
+              lineHeight={1.25} padding={4} listening={interactive} {...dragProps(s)} onPointerDown={pick(s)} onDblClick={() => !readOnly && setEditing(s.id)} onDblTap={() => !readOnly && setEditing(s.id)}
               ref={(n) => { if (n) nodes.current[s.id] = n }} />
           ))}
           {draftPreview()}
@@ -724,8 +801,10 @@ const Canvas = forwardRef(function Canvas({ board, tool, setTool, understood, cl
           placeholder={PLACEHOLDER[editBox.s.type] || (editBox.s.type === 'arrow' ? '1, N, Yes' : 'Type here')}
           style={{
             left: editBox.left, top: editBox.top, width: editBox.width, height: editBox.height,
-            fontSize: (editBox.s.type === 'rect' && (editBox.s.text || '').includes('\n') ? 14.5 : 16) * view.scale,
-            lineHeight: editBox.s.type === 'rect' ? `${ROW * view.scale}px` : 1.25,
+            fontSize: editBox.coarse
+              ? Math.max(16, (editBox.s.type === 'rect' && (editBox.s.text || '').includes('\n') ? 14.5 : 16) * view.scale)
+              : (editBox.s.type === 'rect' && (editBox.s.text || '').includes('\n') ? 14.5 : 16) * view.scale,
+            lineHeight: editBox.s.type === 'rect' ? `${ROW * Math.max(editBox.coarse ? 1 : 0, view.scale)}px` : 1.25,
             paddingTop: editBox.s.type === 'rect' ? 10 * view.scale : undefined,
             textAlign: editBox.s.type === 'rect' ? 'left' : 'center',
           }}
@@ -776,10 +855,10 @@ const Canvas = forwardRef(function Canvas({ board, tool, setTool, understood, cl
       )}
 
       <div className="zoom" role="group" aria-label="Zoom">
-        <button onClick={() => zoomAt(1 / 1.2, size.w / 2, size.h / 2)} aria-label="Zoom out">−</button>
-        <button className="zoom-pct" onClick={() => setView((v) => ({ ...v, scale: 1 }))} title="Reset to 100%">{Math.round(view.scale * 100)}%</button>
-        <button onClick={() => zoomAt(1.2, size.w / 2, size.h / 2)} aria-label="Zoom in">+</button>
-        <button onClick={() => setView(fitView(shapes, size.w, size.h))} title="Fit board (0)">Fit</button>
+        <button type="button" onClick={() => zoomAt(1 / 1.2, size.w / 2, size.h / 2)} aria-label="Zoom out">−</button>
+        <button type="button" className="zoom-pct" onClick={() => zoomAt(1 / view.scale, size.w / 2, size.h / 2)} title="Reset to 100%">{Math.round(view.scale * 100)}%</button>
+        <button type="button" onClick={() => zoomAt(1.2, size.w / 2, size.h / 2)} aria-label="Zoom in">+</button>
+        <button type="button" onClick={() => setView(fitView(shapes, size.w, size.h))} title="Fit board (0)">Fit</button>
       </div>
       {hint && <div className="hint">{hint}</div>}
     </div>

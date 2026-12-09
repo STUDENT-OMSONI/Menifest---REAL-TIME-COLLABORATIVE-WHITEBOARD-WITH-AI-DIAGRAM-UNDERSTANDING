@@ -54,6 +54,9 @@ export default function Board({ room, mode = '', go, account }) {
   const canvas = useRef(null)
   const latestRef = useRef({ title, shapes, lastResult, account })
   latestRef.current = { title, shapes, lastResult, account }
+  const closeMobileSb = useCallback(() => {
+    if (typeof window !== 'undefined' && window.innerWidth <= 760) setSbOpen(false)
+  }, [])
 
   useEffect(() => {
     let dead = false
@@ -195,6 +198,7 @@ export default function Board({ room, mode = '', go, account }) {
 
   return (
     <div className={`board${panel ? ' with-panel' : ''}${sbOpen ? ' sb-open' : ' sb-closed'}${readOnly ? ' is-readonly' : ''}`}>
+      {sbOpen && <div className="sb-backdrop" aria-hidden="true" onClick={() => setSbOpen(false)} />}
       {sbOpen && (
         <aside className="sidebar" aria-label="Workspace sidebar">
           <div className="sb-head">
@@ -216,7 +220,7 @@ export default function Board({ room, mode = '', go, account }) {
           </div>
 
           <nav className="sb-nav" aria-label="Board actions">
-            <button type="button" className="sb-action sb-action-primary" onClick={() => { const r = newRoom(); trackBoard(r, 'owner'); go(r) }}>
+            <button type="button" className="sb-action sb-action-primary" onClick={() => { const r = newRoom(); trackBoard(r, 'owner'); closeMobileSb(); go(r) }}>
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M12 5v14M5 12h14" />
               </svg>
@@ -234,7 +238,7 @@ export default function Board({ room, mode = '', go, account }) {
               </button>
             )}
 
-            <button type="button" className="sb-action" onClick={() => setShareOpen(true)}>
+            <button type="button" className="sb-action" onClick={() => { closeMobileSb(); setShareOpen(true) }}>
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8" />
                 <polyline points="16 6 12 2 8 6" />
@@ -256,13 +260,13 @@ export default function Board({ room, mode = '', go, account }) {
 
             {toolsOpen && (
               <div className="sb-tools">
-                {!readOnly && <button type="button" onClick={() => load('er')}>Sample ER diagram</button>}
-                {!readOnly && <button type="button" onClick={() => load('flowchart')}>Sample flowchart</button>}
-                {!readOnly && <button type="button" onClick={() => say(canvas.current?.tidy() ? 'Tidied up. Undo with Ctrl+Z if you liked it messy.' : 'Nothing to tidy yet.')}>Tidy up layout</button>}
-                <button type="button" onClick={() => say(canvas.current?.exportPng(title) ? 'Picture saved to your downloads.' : 'Nothing to export yet.')}>Download PNG</button>
-                {!readOnly && <button type="button" onClick={() => { setVerName(''); setVer('save') }}>Save a version…</button>}
-                {!readOnly && <button type="button" onClick={() => setVer('list')}>Earlier versions{versions.length ? ` (${versions.length})` : ''}</button>}
-                <button type="button" onClick={() => canvas.current?.fit()}>Zoom to fit</button>
+                {!readOnly && <button type="button" onClick={() => { closeMobileSb(); load('er') }}>Sample ER diagram</button>}
+                {!readOnly && <button type="button" onClick={() => { closeMobileSb(); load('flowchart') }}>Sample flowchart</button>}
+                {!readOnly && <button type="button" onClick={() => { closeMobileSb(); say(canvas.current?.tidy() ? 'Tidied up. Undo with Ctrl+Z if you liked it messy.' : 'Nothing to tidy yet.') }}>Tidy up layout</button>}
+                <button type="button" onClick={() => { closeMobileSb(); say(canvas.current?.exportPng(title) ? 'Picture saved to your downloads.' : 'Nothing to export yet.') }}>Download PNG</button>
+                {!readOnly && <button type="button" onClick={() => { closeMobileSb(); setVerName(''); setVer('save') }}>Save a version…</button>}
+                {!readOnly && <button type="button" onClick={() => { closeMobileSb(); setVer('list') }}>Earlier versions{versions.length ? ` (${versions.length})` : ''}</button>}
+                <button type="button" onClick={() => { closeMobileSb(); canvas.current?.fit() }}>Zoom to fit</button>
               </div>
             )}
           </nav>
@@ -272,12 +276,13 @@ export default function Board({ room, mode = '', go, account }) {
               <div className="sb-sec">
                 <div className="sb-sec-head">
                   <span>Saved work</span>
-                  <button type="button" className="sb-sec-btn" onClick={() => setVer('saved')}>View SQL</button>
+                  <button type="button" className="sb-sec-btn" onClick={() => { closeMobileSb(); setVer('saved') }}>View SQL</button>
                 </div>
                 <ul className="sb-list">
                   {savedBoards.map((b) => (
                     <li key={b.room} className={`sb-item${b.room === room ? ' active' : ''}`}>
                       <button type="button" className="sb-item-go" onClick={() => {
+                        closeMobileSb()
                         if (b.room === room && b.shapes?.length) {
                           api.replaceAll(b.shapes); api.flush(); setTimeout(() => canvas.current?.fit(b.shapes), 30)
                         } else {
@@ -321,7 +326,7 @@ export default function Board({ room, mode = '', go, account }) {
                 <ul className="sb-list">
                   {unSavedRecent.map((r) => (
                     <li key={r.room} className={`sb-item${r.room === room ? ' active' : ''}`}>
-                      <button type="button" className="sb-item-go" onClick={() => go(r.room)} title={`${r.title || 'Untitled board'} (${r.room})`}>
+                      <button type="button" className="sb-item-go" onClick={() => { closeMobileSb(); go(r.room) }} title={`${r.title || 'Untitled board'} (${r.room})`}>
                         <span className="sb-item-title">{r.title || 'Untitled board'}</span>
                         <span className="sb-item-sub">{ago(r.at)} · {r.room}</span>
                       </button>

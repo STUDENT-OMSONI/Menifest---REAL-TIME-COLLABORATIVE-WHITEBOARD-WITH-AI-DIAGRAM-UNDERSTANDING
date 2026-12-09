@@ -87,7 +87,19 @@ export function fitView(shapes, width, height, pad = 90) {
     x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y)
     x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h)
   }
+  const narrow = width <= 640
+  const px = narrow ? Math.min(pad, Math.max(24, Math.floor(width * 0.1))) : pad
+  const py = narrow ? Math.min(pad, Math.max(24, Math.floor(height * 0.1))) : pad
+  const leftPad = narrow ? px + 44 : px
+  const topPad = narrow ? py + 40 : py
+  const botPad = narrow ? py + 36 : py
+  const availW = Math.max(60, width - leftPad - px)
+  const availH = Math.max(60, height - topPad - botPad)
   const w = Math.max(1, x1 - x0), h = Math.max(1, y1 - y0)
-  const scale = Math.min(1.25, Math.max(0.2, Math.min((width - pad * 2) / w, (height - pad * 2) / h)))
-  return { scale, x: (width - w * scale) / 2 - x0 * scale, y: (height - h * scale) / 2 - y0 * scale }
+  const scale = Math.min(1.25, Math.max(0.2, Math.min(availW / w, availH / h)))
+  return {
+    scale,
+    x: leftPad + (availW - w * scale) / 2 - x0 * scale,
+    y: topPad + (availH - h * scale) / 2 - y0 * scale,
+  }
 }
