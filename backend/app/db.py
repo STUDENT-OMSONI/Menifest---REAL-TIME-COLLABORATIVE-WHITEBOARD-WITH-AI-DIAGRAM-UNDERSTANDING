@@ -229,6 +229,35 @@ def ensure_sqlite_schema(target: Path | str | None = None) -> Engine:
     return engine
 
 
+def ensure_postgres_migrations(target: Path | str | None = None) -> None:
+    """Run Alembic upgrade head only when the PostgreSQL schema is not already at head."""
+    engine = get_engine(target)
+    if engine.dialect.name != "postgresql":
+        return
+
+    from alembic import command
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+    from sqlalchemy.exc import SQLAlchemyError
+
+    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    expected_heads = set(ScriptDirectory.from_config(cfg).get_heads())
+    if not expected_heads:
+        return
+
+    current_heads: set[str] = set()
+    try:
+        with engine.connect() as conn:
+            rows = conn.execute(text("SELECT version_num FROM alembic_version")).fetchall()
+            current_heads = {row[0] for row in rows if row and row[0]}
+    except SQLAlchemyError:
+        current_heads = set()
+
+    if current_heads != expected_heads:
+        command.upgrade(cfg, "head")
+
+
 @contextmanager
 def session_scope(target: Path | str | None = None) -> Iterator[Session]:
     url = resolve_database_url(target)

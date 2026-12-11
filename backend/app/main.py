@@ -24,7 +24,7 @@ from pycrdt.store.base import YDocNotFound
 from pycrdt.websocket import WebsocketServer, YRoom
 from pydantic import BaseModel, Field
 
-from . import auth, cnn, db, vision
+from . import auth, cnn, db
 from .graph import build_graph
 from .interpret import active_model, build_diagnostic, generate_sql_query, interpret, llm_available, llm_provider
 from .samples import SAMPLES
@@ -84,9 +84,12 @@ relay = Relay(auto_clean_rooms=True)
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    dialect = db.check_database_connection(_auth_target())
+    target = _auth_target()
+    dialect = db.check_database_connection(target)
     if dialect == "sqlite":
-        db.ensure_sqlite_schema(_auth_target())
+        db.ensure_sqlite_schema(target)
+    elif dialect == "postgresql" and target is None:
+        db.ensure_postgres_migrations(target)
     print(f"[manifest] database ready (dialect={dialect})", flush=True)
     async with relay:
         yield
@@ -186,6 +189,12 @@ class GenerateRequest(BaseModel):
     dialect: Literal["postgresql", "mysql", "sqlite"] = "postgresql"
     mode: Literal["auto", "llm", "rules"] = "auto"
     instructions: str = ""
+
+
+@app.get("/api/ping")
+def ping():
+    """Zero-overhead readiness/keep-alive probe without waking the database."""
+    return {"ok": True}
 
 
 @app.get("/api/health")
@@ -492,6 +501,8 @@ def extract_diagram_endpoint(req: ExtractDiagramRequest, _user: dict[str, Any] =
         raise HTTPException(422, "Invalid image data.") from exc
     if len(image_bytes) > 8_000_000:
         raise HTTPException(413, "Image is too large (max 8 MB).")
+    from . import vision
+
     if req.use_ai and llm_provider() == "gemini":
         try:
             ai_res = vision.extract_diagram_ai(image_bytes, mime_hint)

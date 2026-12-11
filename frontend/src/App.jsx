@@ -24,7 +24,7 @@ const hashParams = () => {
 export default function App() {
   const [route, setRoute] = useState(parse)
   const [account, setAccount] = useState(authUser)
-  const [checking, setChecking] = useState(() => Boolean(authToken() || hashParams().get('google_code')))
+  const [checking, setChecking] = useState(() => Boolean((!authUser() && authToken()) || hashParams().get('google_code')))
   const [authError, setAuthError] = useState(() => hashParams().get('auth_error') || '')
   const pendingHash = useRef(location.hash && !location.hash.startsWith('#/login') && !location.hash.includes('google_code=') && !location.hash.includes('auth_error=') ? location.hash : '#/')
   const exchangedCode = useRef('')

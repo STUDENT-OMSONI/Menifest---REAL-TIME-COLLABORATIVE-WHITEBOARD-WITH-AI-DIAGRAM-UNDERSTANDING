@@ -145,6 +145,7 @@ def test_api_roundtrip():
     from fastapi.testclient import TestClient
     from app.main import app
     c = TestClient(app)
+    assert c.get("/api/ping").json() == {"ok": True}
     assert c.get("/api/health").json()["ok"]
     assert c.get("/api/samples").status_code == 401
     reg = c.post("/api/auth/register", json={"name": "Tester", "email": "roundtrip@example.com", "password": "secret123"})

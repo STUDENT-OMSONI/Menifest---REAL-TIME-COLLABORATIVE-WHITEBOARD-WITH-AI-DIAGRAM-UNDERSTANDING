@@ -15,4 +15,4 @@ COPY --from=web /web/dist frontend/dist
 ENV MANIFEST_DATA=/data
 VOLUME /data
 EXPOSE 8000
-CMD ["sh", "-c", "if [ -n \"$DATABASE_URL\" ]; then alembic -c backend/alembic.ini upgrade head; fi && python -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'"]
+CMD ["sh", "-c", "exec python -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'"]
