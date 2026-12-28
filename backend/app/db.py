@@ -274,6 +274,19 @@ def session_scope(target: Path | str | None = None) -> Iterator[Session]:
         session.close()
 
 
+@contextmanager
+def read_session_scope(target: Path | str | None = None) -> Iterator[Session]:
+    """Lightweight read-only session that avoids extra COMMIT roundtrips."""
+    url = resolve_database_url(target)
+    ensure_sqlite_schema(url)
+    factory = _SESSION_FACTORIES[url]
+    session = factory()
+    try:
+        yield session
+    finally:
+        session.close()
+
+
 def check_database_connection(target: Path | str | None = None) -> str:
     """Verify live database connectivity and return the active dialect ('postgresql' or 'sqlite')."""
     engine = get_engine(target)

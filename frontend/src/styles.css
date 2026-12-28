@@ -215,7 +215,7 @@ h1, h2, h3, p { margin: 0; }
   position: sticky; top: 0; z-index: 25;
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
   padding: 14px clamp(20px, 3vw, 48px);
-  background: rgba(255, 255, 255, 0.94); backdrop-filter: blur(8px);
+  background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(4px);
   border-bottom: 1px solid rgba(30, 36, 43, 0.08);
   transform: translateZ(0);
 }
@@ -262,7 +262,7 @@ h1, h2, h3, p { margin: 0; }
 .o-join-bar input { flex: 1; min-width: 0; padding: 9px 12px; background: #fff; border: 1px solid #C8C4BD; border-radius: 4px; font-family: var(--mono); font-size: 0.88rem; }
 
 /* Curved light gray band: tools */
-.o-band-gray { position: relative; background: #F3F2F0; padding-top: 32px; padding-bottom: 64px; }
+.o-band-gray { position: relative; background: #F3F2F0; padding-top: 32px; padding-bottom: 64px; contain: layout style; }
 .o-arch-top { position: absolute; left: -6%; right: -6%; top: -42px; height: 84px; background: #F3F2F0; border-radius: 50% 50% 0 0 / 100% 100% 0 0; pointer-events: none; }
 .o-kicker { position: relative; text-align: center; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #713F58; }
 .o-tiles { list-style: none; padding: 0; margin: 26px auto 0; max-width: 900px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 30px 18px; }
@@ -356,8 +356,8 @@ h1, h2, h3, p { margin: 0; }
 .o-section-title { text-align: center; font-family: var(--hand); font-weight: 700; font-size: clamp(2.15rem, 4.2vw, 3.2rem); line-height: 1.12; color: #18202A; }
 .o-title-left { text-align: left; }
 .o-section-lead { max-width: 600px; margin: 12px auto 0; text-align: center; font-size: 1.02rem; line-height: 1.6; color: #525B67; }
-.o-white { background: #fff; padding: clamp(56px, 8vh, 92px) 0; }
-.o-gray { background: #F3F2F0; padding: clamp(56px, 8vh, 92px) 0; }
+.o-white { background: #fff; padding: clamp(56px, 8vh, 92px) 0; contain: layout style; }
+.o-gray { background: #F3F2F0; padding: clamp(56px, 8vh, 92px) 0; contain: layout style; }
 .o-curved { border-top-left-radius: clamp(36px, 8vw, 110px); margin-top: -28px; position: relative; z-index: 2; }
 
 /* Your boards: new board / share / saved */
@@ -441,7 +441,7 @@ kbd, .o-steps code { font-family: var(--mono); font-size: 0.78em; padding: 1px 6
 .o-stats-note { margin-top: 12px; font-size: 0.8rem; color: #6B7280; text-align: center; }
 
 /* About */
-.o-about { background: #fff; padding: clamp(56px, 8vh, 92px) 0; }
+.o-about { background: #fff; padding: clamp(56px, 8vh, 92px) 0; contain: layout style; }
 .o-about-grid { margin-top: 44px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; }
 .o-card {
   display: flex; flex-direction: column; align-items: flex-start; gap: 16px; padding: 32px 34px;

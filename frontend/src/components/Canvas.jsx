@@ -55,11 +55,15 @@ function distToSegment(px, py, x1, y1, x2, y2) {
   return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy))
 }
 const cleanText = (t) => t.replace(/[^A-Za-z0-9_():.,\-? ]/g, '').replace(/\s+/g, ' ').trim()
+let _measureNode = null
 const measure = (text) => {
+  if (!_measureNode) _measureNode = new Konva.Text({ fontSize: 16, fontFamily: FONT })
   const lines = text.split('\n')
-  const t = new Konva.Text({ text, fontSize: 16, fontFamily: FONT, fontStyle: '500' })
-  const w = Math.max(...lines.map((l) => new Konva.Text({ text: l || ' ', fontSize: 16, fontFamily: FONT }).width()))
-  t.destroy()
+  let w = 0
+  for (const l of lines) {
+    _measureNode.text(l || ' ')
+    w = Math.max(w, _measureNode.width())
+  }
   return { w: Math.ceil(w) + 10, h: lines.length * 20 + 8 }
 }
 
@@ -168,6 +172,61 @@ const Cursor = memo(function Cursor({ peer, scale }) {
   )
 })
 
+const BoardShapes = memo(function BoardShapes({
+  strokeShapes,
+  nodeList,
+  arrowShapes,
+  textShapes,
+  byId,
+  selected,
+  hover,
+  understood,
+  fontTick,
+  interactive,
+  draggable,
+  onPick,
+  onDragMove,
+  onDragEnd,
+  onTransformEnd,
+  onStartEdit,
+  registerNode,
+  trRef,
+}) {
+  return (
+    <Layer>
+      {strokeShapes.map((s) => (
+        <Line key={s.id} points={s.points} stroke={selected === s.id ? COBALT : INK} strokeWidth={2.4} lineCap="round"
+          lineJoin="round" tension={0.35} hitStrokeWidth={14} listening={interactive}
+          onPointerDown={(e) => onPick(s.id, e)} />
+      ))}
+      {nodeList.map((s) => (
+        <Group key={`${s.id}-${fontTick}`} ref={(n) => registerNode(s.id, n)} x={s.x} y={s.y} listening={interactive}
+          draggable={draggable} onDragMove={(e) => onDragMove(s.id, e)} onDragEnd={(e) => onDragEnd(s.id, e)}
+          onPointerDown={(e) => onPick(s.id, e)} onDblClick={() => onStartEdit(s.id)} onDblTap={() => onStartEdit(s.id)}
+          onTransformEnd={(e) => onTransformEnd(s, e)}>
+          <NodeBody s={s} selected={selected === s.id} hot={hover === s.id} understood={understood?.has(s.id)} />
+        </Group>
+      ))}
+      {arrowShapes.map((s) => (
+        <Group key={s.id} listening={interactive} onPointerDown={(e) => onPick(s.id, e)}
+          onDblClick={() => onStartEdit(s.id)} onDblTap={() => onStartEdit(s.id)}>
+          <ArrowBody s={s} fromShape={s.from ? byId[s.from] : null} toShape={s.to ? byId[s.to] : null} selected={selected === s.id} />
+        </Group>
+      ))}
+      {textShapes.map((s) => (
+        <Text key={`${s.id}-${fontTick}`} x={s.x} y={s.y} text={s.text} fontFamily={FONT} fontSize={16} fontStyle="500"
+          fill={selected === s.id ? COBALT : INK} lineHeight={1.25} padding={4} listening={interactive}
+          draggable={draggable} onDragMove={(e) => onDragMove(s.id, e)} onDragEnd={(e) => onDragEnd(s.id, e)}
+          onPointerDown={(e) => onPick(s.id, e)} onDblClick={() => onStartEdit(s.id)} onDblTap={() => onStartEdit(s.id)}
+          ref={(n) => registerNode(s.id, n)} />
+      ))}
+      <Transformer ref={trRef} rotateEnabled={false} keepRatio={false} anchorSize={9} anchorStroke={COBALT} anchorFill="#fff"
+        borderStroke={COBALT} borderDash={[4, 3]} anchorCornerRadius={2}
+        boundBoxFunc={(o, n) => (n.width < 56 || n.height < 40 ? o : n)} />
+    </Layer>
+  )
+})
+
 // -------------------------------------------------------------------- canvas
 const Canvas = forwardRef(function Canvas({ board, tool, setTool, understood, clearUnderstood, hint, readOnly = false }, ref) {
   const { shapes, peers, api, ready } = board
@@ -187,6 +246,7 @@ const Canvas = forwardRef(function Canvas({ board, tool, setTool, understood, cl
   const draftRef = useRef(null)
   const pointersRef = useRef(new Map())
   const pinchRef = useRef(null)
+  const rafRef = useRef({ id: 0, viewFn: null, draft: undefined })
   const lastCursor = useRef(0)
   const lastDrag = useRef(0)
   const fitted = useRef(false)
@@ -470,11 +530,24 @@ const Canvas = forwardRef(function Canvas({ board, tool, setTool, understood, cl
   // -------------------------------------------------- pointer & pinch plumbing (window-level so drags & pinches survive leaving the canvas)
   useEffect(() => {
     const el = wrap.current
+    const flushFrame = () => {
+      rafRef.current.id = 0
+      const vf = rafRef.current.viewFn
+      const nextDraft = rafRef.current.draft
+      rafRef.current.viewFn = null
+      rafRef.current.draft = undefined
+      if (vf) setView(vf)
+      if (nextDraft !== undefined) setDraftState(nextDraft)
+    }
+    const scheduleFrame = () => {
+      if (!rafRef.current.id) rafRef.current.id = requestAnimationFrame(flushFrame)
+    }
     const onWrapDown = (e) => {
       if (e.pointerType === 'mouse' && e.button > 1) return
       if (e.target.closest?.('.zoom, .suggest, .inline-edit')) return
       pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
       if (pointersRef.current.size === 2) {
+        rafRef.current.draft = undefined
         setDraft(null)
         Object.values(nodes.current).forEach((n) => {
           if (n?.isDragging?.()) n.stopDrag()
@@ -505,15 +578,19 @@ const Canvas = forwardRef(function Canvas({ board, tool, setTool, understood, cl
         pinchRef.current.dist = newDist
         pinchRef.current.cx = ncx
         pinchRef.current.cy = ncy
-        setView((v) => {
+        const anchorPrev = { x: pcx, y: pcy }
+        const anchorNext = { x: ncx, y: ncy }
+        rafRef.current.viewFn = (v) => {
           const scale = Math.min(3, Math.max(0.2, v.scale * factor))
           const k = scale / v.scale
           return {
             scale,
-            x: ncx - (pcx - v.x) * k,
-            y: ncy - (pcy - v.y) * k,
+            x: anchorNext.x - (anchorPrev.x - v.x) * k,
+            y: anchorNext.y - (anchorPrev.y - v.y) * k,
           }
-        })
+        }
+        // Apply immediately for zero-lag gesture tracking if no frame queued, or replace queued viewFn on next vsync
+        scheduleFrame()
         return
       }
       if (pinchRef.current?.waitLiftAll) return
@@ -525,14 +602,26 @@ const Canvas = forwardRef(function Canvas({ board, tool, setTool, understood, cl
       const now = performance.now()
       if (over && now - lastCursor.current > 32) { lastCursor.current = now; st.current.api.setCursor({ x: Math.round(p.x), y: Math.round(p.y) }) }
       if (d?.kind === 'pan') {
-        setView((v) => ({ ...v, x: d.vx + (e.clientX - d.sx), y: d.vy + (e.clientY - d.sy) }))
+        const nx = d.vx + (e.clientX - d.sx)
+        const ny = d.vy + (e.clientY - d.sy)
+        rafRef.current.viewFn = (v) => ({ ...v, x: nx, y: ny })
+        scheduleFrame()
         return
       }
       if (d) {
         if (d.kind === 'pen') {
           const last = d.pts[d.pts.length - 1]
-          if (Math.hypot(p.x - last.x, p.y - last.y) > 2.5) setDraft({ ...d, pts: [...d.pts, p] })
-        } else setDraft({ ...d, x1: p.x, y1: p.y })
+          if (Math.hypot(p.x - last.x, p.y - last.y) > 2.5) {
+            d.pts.push(p)
+            rafRef.current.draft = { ...d, pts: d.pts.slice() }
+            scheduleFrame()
+          }
+        } else {
+          const next = { ...d, x1: p.x, y1: p.y }
+          draftRef.current = next
+          rafRef.current.draft = next
+          scheduleFrame()
+        }
       }
       if (over && (t === 'arrow' || t === 'line')) {
         const n = nodeAt(st.current.nodeList, p.x, p.y, 10)
@@ -542,6 +631,15 @@ const Canvas = forwardRef(function Canvas({ board, tool, setTool, understood, cl
     }
     const onUp = (e) => {
       pointersRef.current.delete(e.pointerId)
+      if (rafRef.current.id) {
+        cancelAnimationFrame(rafRef.current.id)
+        rafRef.current.id = 0
+        if (rafRef.current.viewFn) {
+          setView(rafRef.current.viewFn)
+          rafRef.current.viewFn = null
+        }
+        rafRef.current.draft = undefined
+      }
       if (pinchRef.current) {
         if (pointersRef.current.size < 2) pinchRef.current.active = false
         if (pointersRef.current.size === 0) pinchRef.current = null
@@ -575,6 +673,7 @@ const Canvas = forwardRef(function Canvas({ board, tool, setTool, understood, cl
     window.addEventListener('pointerup', onUp)
     window.addEventListener('pointercancel', onUp)
     return () => {
+      if (rafRef.current.id) cancelAnimationFrame(rafRef.current.id)
       el.removeEventListener('pointerdown', onWrapDown, { capture: true })
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
@@ -718,31 +817,49 @@ const Canvas = forwardRef(function Canvas({ board, tool, setTool, understood, cl
     return null
   }
 
-  const dragProps = (s) => ({
-    draggable: !readOnly && tool === 'select',
-    onDragMove: (e) => {
-      if (pointersRef.current.size > 1 || pinchRef.current?.waitLiftAll) {
-        e.target.stopDrag()
-        return
-      }
-      const now = performance.now()
-      if (now - lastDrag.current > 40) { lastDrag.current = now; api.update(s.id, { x: e.target.x(), y: e.target.y() }) }
-    },
-    onDragEnd: (e) => { api.update(s.id, { x: e.target.x(), y: e.target.y() }); api.flush() },
-  })
+  const registerNode = useCallback((id, node) => {
+    if (node) nodes.current[id] = node
+    else delete nodes.current[id]
+  }, [])
 
-  const pick = (s) => (e) => {
+  const onDragMove = useCallback((id, e) => {
+    if (pointersRef.current.size > 1 || pinchRef.current?.waitLiftAll) {
+      e.target.stopDrag()
+      return
+    }
+    const now = performance.now()
+    if (now - lastDrag.current > 40) { lastDrag.current = now; st.current.api.update(id, { x: e.target.x(), y: e.target.y() }) }
+  }, [])
+
+  const onDragEnd = useCallback((id, e) => {
+    st.current.api.update(id, { x: e.target.x(), y: e.target.y() })
+    st.current.api.flush()
+  }, [])
+
+  const onTransformEnd = useCallback((s, e) => {
+    const n = e.target
+    const w = Math.max(56, s.w * n.scaleX()), h = Math.max(40, s.h * n.scaleY())
+    n.scaleX(1); n.scaleY(1)
+    st.current.api.update(s.id, { x: n.x(), y: n.y(), w, h }); st.current.api.flush()
+  }, [])
+
+  const onStartEdit = useCallback((id) => {
+    if (!st.current.readOnly) setEditing(id)
+  }, [])
+
+  const onPick = useCallback((id, e) => {
     if (e.evt.button > 0) return
     if (pointersRef.current.size > 1 || pinchRef.current?.waitLiftAll) return
-    if (tool === 'eraser') {
-      if (readOnly) return
-      api.remove([s.id]); api.flush(); e.cancelBubble = true; return
+    const { tool: curTool, readOnly: isRO, api: curApi } = st.current
+    if (curTool === 'eraser') {
+      if (isRO) return
+      curApi.remove([id]); curApi.flush(); e.cancelBubble = true; return
     }
-    if (tool !== 'select') return
+    if (curTool !== 'select') return
     e.cancelBubble = true
     setSuggestion(null)
-    setSelected(s.id)
-  }
+    setSelected(id)
+  }, [])
 
   const chipPos = suggestion && { left: view.x + suggestion.at.x * view.scale, top: view.y + suggestion.at.y * view.scale + 14 }
 
@@ -751,43 +868,31 @@ const Canvas = forwardRef(function Canvas({ board, tool, setTool, understood, cl
       <Stage ref={stageRef} width={size.w} height={size.h} x={view.x} y={view.y} scaleX={view.scale} scaleY={view.scale}
         onPointerDown={onStageDown} onWheel={onWheel}
         onPointerLeave={() => api.setCursor(null)}>
-        <Layer>
-          {strokeShapes.map((s) => (
-            <Line key={s.id} points={s.points} stroke={selected === s.id ? COBALT : INK} strokeWidth={2.4} lineCap="round"
-              lineJoin="round" tension={0.35} hitStrokeWidth={14} listening={interactive}
-              onPointerDown={pick(s)} />
-          ))}
+        <BoardShapes
+          strokeShapes={strokeShapes}
+          nodeList={nodeList}
+          arrowShapes={arrowShapes}
+          textShapes={textShapes}
+          byId={byId}
+          selected={selected}
+          hover={hover}
+          understood={understood}
+          fontTick={fontTick}
+          interactive={interactive}
+          draggable={!readOnly && tool === 'select'}
+          onPick={onPick}
+          onDragMove={onDragMove}
+          onDragEnd={onDragEnd}
+          onTransformEnd={onTransformEnd}
+          onStartEdit={onStartEdit}
+          registerNode={registerNode}
+          trRef={trRef}
+        />
+        <Layer listening={false}>
           {pending.map((pts, i) => (
-            <Line key={`pending-${i}`} points={flat(pts)} stroke={INK} strokeWidth={2.4} lineCap="round" lineJoin="round" tension={0.35} listening={false} />
-          ))}
-          {nodeList.map((s) => (
-            <Group key={`${s.id}-${fontTick}`} ref={(n) => { if (n) nodes.current[s.id] = n }} x={s.x} y={s.y} listening={interactive}
-              {...dragProps(s)} onPointerDown={pick(s)} onDblClick={() => !readOnly && setEditing(s.id)} onDblTap={() => !readOnly && setEditing(s.id)}
-              onTransformEnd={(e) => {
-                const n = e.target
-                const w = Math.max(56, s.w * n.scaleX()), h = Math.max(40, s.h * n.scaleY())
-                n.scaleX(1); n.scaleY(1)
-                api.update(s.id, { x: n.x(), y: n.y(), w, h }); api.flush()
-              }}>
-              <NodeBody s={s} selected={selected === s.id} hot={hover === s.id} understood={understood?.has(s.id)} />
-            </Group>
-          ))}
-          {arrowShapes.map((s) => (
-            <Group key={s.id} listening={interactive} onPointerDown={pick(s)} onDblClick={() => !readOnly && setEditing(s.id)} onDblTap={() => !readOnly && setEditing(s.id)}>
-              <ArrowBody s={s} fromShape={s.from ? byId[s.from] : null} toShape={s.to ? byId[s.to] : null} selected={selected === s.id} />
-            </Group>
-          ))}
-          {textShapes.map((s) => (
-            <Text key={`${s.id}-${fontTick}`} x={s.x} y={s.y} text={s.text} fontFamily={FONT} fontSize={16} fontStyle="500" fill={selected === s.id ? COBALT : INK}
-              lineHeight={1.25} padding={4} listening={interactive} {...dragProps(s)} onPointerDown={pick(s)} onDblClick={() => !readOnly && setEditing(s.id)} onDblTap={() => !readOnly && setEditing(s.id)}
-              ref={(n) => { if (n) nodes.current[s.id] = n }} />
+            <Line key={`pending-${i}`} points={flat(pts)} stroke={INK} strokeWidth={2.4} lineCap="round" lineJoin="round" tension={0.35} />
           ))}
           {draftPreview()}
-          <Transformer ref={trRef} rotateEnabled={false} keepRatio={false} anchorSize={9} anchorStroke={COBALT} anchorFill="#fff"
-            borderStroke={COBALT} borderDash={[4, 3]} anchorCornerRadius={2}
-            boundBoxFunc={(o, n) => (n.width < 56 || n.height < 40 ? o : n)} />
-        </Layer>
-        <Layer listening={false}>
           {peers.map((p) => <Cursor key={p.id} peer={p} scale={view.scale} />)}
         </Layer>
       </Stage>

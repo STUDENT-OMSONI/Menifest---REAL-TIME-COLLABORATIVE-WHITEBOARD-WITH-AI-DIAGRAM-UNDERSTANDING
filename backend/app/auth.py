@@ -6,6 +6,7 @@ import hmac
 import json
 import re
 import secrets
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -16,7 +17,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .db import session_scope
+from .db import read_session_scope, session_scope
 from .models import BoardShare, OAuthCode, OAuthState, SavedBoard, User, UserSession
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -26,6 +27,30 @@ PALETTE = ("#B4441E", "#0F766E", "#A3358B", "#2F6B1F", "#8A5A00", "#B0213F", "#3
 SESSION_TTL = 60 * 60 * 24 * 30  # 30 days
 
 DBTarget = Path | str | None
+_SESSION_CACHE_TTL = 15.0
+_SESSION_CACHE_MAX = 512
+_SESSION_CACHE: dict[tuple[str, str], tuple[dict[str, Any], int, float]] = {}
+_SESSION_CACHE_LOCK = threading.Lock()
+
+
+def _db_cache_key(db_path: DBTarget) -> str:
+    return str(db_path) if db_path is not None else "__default__"
+
+
+def _evict_session_token(db_path: DBTarget, token: str) -> None:
+    if not token:
+        return
+    key = (_db_cache_key(db_path), token)
+    with _SESSION_CACHE_LOCK:
+        _SESSION_CACHE.pop(key, None)
+
+
+def _evict_user_sessions(db_path: DBTarget, user_id: int) -> None:
+    db_key = _db_cache_key(db_path)
+    with _SESSION_CACHE_LOCK:
+        stale = [k for k, (u, _, _) in _SESSION_CACHE.items() if k[0] == db_key and u.get("id") == user_id]
+        for k in stale:
+            _SESSION_CACHE.pop(k, None)
 
 
 def _dialect_insert(session: Session, model: Any):
@@ -113,6 +138,7 @@ def register_user(db_path: DBTarget, name: str, email: str, password: str, color
             existing.color = clean_color
             existing.password_hash = _hash_password(password)
             user = existing
+            _evict_user_sessions(db_path, user.id)
         else:
             user = User(
                 name=clean_name,
@@ -153,25 +179,42 @@ def login_user(db_path: DBTarget, email: str, password: str) -> dict[str, Any]:
 def get_session_user(db_path: DBTarget, token: str) -> dict[str, Any] | None:
     if not token:
         return None
-    now = int(time.time())
-    with session_scope(db_path) as s:
+    cache_key = (_db_cache_key(db_path), token)
+    now_wall = int(time.time())
+    now_mono = time.monotonic()
+    with _SESSION_CACHE_LOCK:
+        cached = _SESSION_CACHE.get(cache_key)
+        if cached is not None:
+            cached_user, cached_exp, cached_until = cached
+            if now_mono < cached_until and now_wall <= cached_exp:
+                return dict(cached_user)
+            _SESSION_CACHE.pop(cache_key, None)
+
+    with read_session_scope(db_path) as s:
         row = s.execute(
-            select(User, UserSession.expires_at)
+            select(User.id, User.name, User.email, User.color, UserSession.expires_at)
             .join(UserSession, User.id == UserSession.user_id)
             .where(UserSession.token == token)
         ).first()
-        if not row:
-            return None
-        user, expires_at = row
-        if expires_at < now:
-            s.execute(delete(UserSession).where(UserSession.token == token))
-            return None
-        return _user_dict(user)
+    if not row:
+        return None
+    uid, uname, uemail, ucolor, expires_at = row
+    if expires_at < now_wall:
+        with session_scope(db_path) as ws:
+            ws.execute(delete(UserSession).where(UserSession.token == token))
+        return None
+    user_dict = {"id": uid, "name": uname, "email": uemail, "color": ucolor}
+    with _SESSION_CACHE_LOCK:
+        if len(_SESSION_CACHE) >= _SESSION_CACHE_MAX:
+            _SESSION_CACHE.clear()
+        _SESSION_CACHE[cache_key] = (user_dict, expires_at, now_mono + _SESSION_CACHE_TTL)
+    return dict(user_dict)
 
 
 def logout_token(db_path: DBTarget, token: str) -> None:
     if not token:
         return
+    _evict_session_token(db_path, token)
     with session_scope(db_path) as s:
         s.execute(delete(UserSession).where(UserSession.token == token))
 
@@ -344,7 +387,7 @@ def save_user_board(
 
 
 def list_user_boards(db_path: DBTarget, user_id: int) -> list[dict[str, Any]]:
-    with session_scope(db_path) as s:
+    with read_session_scope(db_path) as s:
         rows = s.scalars(
             select(SavedBoard)
             .where(SavedBoard.user_id == user_id)

@@ -78,6 +78,16 @@ export default function Board({ room, mode = '', go, account }) {
     }
   }, [room, title, board.ready, access?.allowed])
   useEffect(() => { document.title = `${title || 'Untitled board'} - Manifest` }, [title])
+  useEffect(() => {
+    if (!board.ready) return undefined
+    const prefetch = () => { import('./OutputPanel.jsx').catch(() => {}) }
+    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+      const id = window.requestIdleCallback(prefetch, { timeout: 1800 })
+      return () => window.cancelIdleCallback(id)
+    }
+    const t = setTimeout(prefetch, 1000)
+    return () => clearTimeout(t)
+  }, [board.ready])
 
   const generate = (nextTarget = 'auto') => { setRunTarget(nextTarget); setPanel(true); setRunKey((n) => n + 1) }
   const clearUnderstood = useCallback(() => setUnderstood(null), [])

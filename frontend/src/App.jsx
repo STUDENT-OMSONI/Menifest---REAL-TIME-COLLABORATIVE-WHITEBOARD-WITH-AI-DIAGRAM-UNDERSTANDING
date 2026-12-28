@@ -106,6 +106,17 @@ export default function App() {
 
   const go = (r) => { location.hash = `#/b/${r}` }
 
+  useEffect(() => {
+    if (!account || route.view === 'board') return undefined
+    const prefetch = () => { import('./components/Board.jsx').catch(() => {}) }
+    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+      const id = window.requestIdleCallback(prefetch, { timeout: 1500 })
+      return () => window.cancelIdleCallback(id)
+    }
+    const t = setTimeout(prefetch, 800)
+    return () => clearTimeout(t)
+  }, [account, route.view])
+
   const handleSuccess = (user) => {
     setAuthError('')
     setAccount(user)
